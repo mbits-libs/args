@@ -218,12 +218,23 @@ namespace args {
 		LIBARGS_API void printer_append_usage(std::string& out) const;
 		LIBARGS_API fmt_list printer_arguments() const;
 
+		// the text the default hooks write; width 0 does not wrap the lines
+		// "usage: prog [-h] ..."
+		LIBARGS_API std::string usage_text(size_t width) const;
+		// the usage, the description and the list of the arguments
+		LIBARGS_API std::string help_text(size_t width) const;
+		// "prog: error: msg", without the usage
+		LIBARGS_API std::string error_text(std::string const& msg,
+		                                   size_t width) const;
+
 		LIBARGS_API void short_help(
 		    FILE* out = stdout,
 		    bool for_error = false,
 		    std::optional<size_t> maybe_width = {}) const;
+		// show_help(), then args::exit(0)
 		[[noreturn]] LIBARGS_API void help(
 		    std::optional<size_t> maybe_width = {}) const;
+		// show_error(), then args::exit(2)
 		[[noreturn]] LIBARGS_API void error(
 		    std::string const& msg,
 		    std::optional<size_t> maybe_width = {}) const;

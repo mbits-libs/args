@@ -1,4 +1,5 @@
 #include <args/parser.hpp>
+#include <args/sys.hpp>
 #include <iostream>
 #include <string_view>
 
@@ -774,4 +775,105 @@ TEST_FAIL_OUT(
     answer_file_unknown,
     R"(usage: args-help-test [-h] [-o VAR] -r ARG [--on] [--off] [--first ARG ...] --second VAL [--second VAL ...] [INPUT]\nargs-help-test: error: unrecognized argument: --unexpected\n)"sv) {
 	return every_test_ever(enable_answers, "@unknown-arg");
+}
+
+void help_hook(args::parser const& parser, std::optional<size_t>) {
+	printf("help hook: %s\n", parser.program().c_str());
+}
+
+void error_hook(args::parser const&,
+                std::string const& msg,
+                std::optional<size_t>) {
+	fprintf(stderr, "error hook: %s\n", msg.c_str());
+}
+
+struct exit_request {
+	int code;
+};
+
+[[noreturn]] void throwing_exit(int code) {
+	throw exit_request{code};
+}
+
+TEST_OUT(help_hook, R"(help hook: args-help-test\n)"sv) {
+	args::set_help(help_hook);
+	return every_test_ever(noop, "-h");
+}
+
+TEST_FAIL_OUT(error_hook, R"(error hook: argument -r is required\n)"sv) {
+	args::set_error(error_hook);
+	return every_test_ever(noop);
+}
+
+TEST(hooks_restored) {
+	auto const default_help = args::set_help(help_hook);
+	auto const default_error = args::set_error(error_hook);
+	auto const default_exit = args::set_exit(throwing_exit);
+	EQ(true, args::set_help(nullptr) == help_hook);
+	EQ(true, args::set_error(nullptr) == error_hook);
+	EQ(true, args::set_exit(nullptr) == throwing_exit);
+	EQ(true, args::set_help(nullptr) == default_help);
+	EQ(true, args::set_error(nullptr) == default_error);
+	EQ(true, args::set_exit(nullptr) == default_exit);
+	return 0;
+}
+
+TEST(exit_hook_throws) {
+	args::set_error(error_hook);
+	args::set_exit(throwing_exit);
+	try {
+		every_test_ever(noop);
+	} catch (exit_request const& request) {
+		return request.code == 2 ? 0 : 1;
+	}
+	return 1;
+}
+
+TEST_OUT(
+    help_text_wraps,
+    R"(usage: args-help-test [-h] [INPUT]\n\nThis is a very long description of the\nprogram, which should span multiple\nlines in narrow consoles.\n\npositional arguments:\n INPUT      the input\n\noptional arguments:\n -h, --help show this help message and\n            exit\n)"sv) {
+	char arg0[] = "args-help-test";
+	char* __args[] = {arg0, nullptr};
+	int argc = static_cast<int>(std::size(__args)) - 1;
+
+	std::string positional;
+	::args::null_translator tr;
+	::args::parser p{
+	    "This is a very long description of the program, which should span "
+	    "multiple lines in narrow consoles.",
+	    ::args::from_main(argc, __args), &tr};
+	p.arg(positional).meta("INPUT").help("the input").opt();
+	auto const text = p.help_text(40);
+	fwrite(text.data(), 1, text.size(), stdout);
+	return 0;
+}
+
+TEST_OUT(
+    error_text_unwrapped,
+    R"(args-help-test: error: a message, which is long enough to wrap, but does not\n)"sv) {
+	char arg0[] = "args-help-test";
+	char* __args[] = {arg0, nullptr};
+	int argc = static_cast<int>(std::size(__args)) - 1;
+
+	::args::null_translator tr;
+	::args::parser p{"", ::args::from_main(argc, __args), &tr};
+	auto const text = p.error_text(
+	    "a message, which is long enough to wrap, but does not", 0);
+	fwrite(text.data(), 1, text.size(), stdout);
+	return 0;
+}
+
+TEST_OUT(usage_text, R"(usage: args-help-test [-h] [INPUT]\n)"sv) {
+	char arg0[] = "args-help-test";
+	char* __args[] = {arg0, nullptr};
+	int argc = static_cast<int>(std::size(__args)) - 1;
+
+	std::string positional;
+	::args::null_translator tr;
+	::args::parser p{"program description", ::args::from_main(argc, __args),
+	                 &tr};
+	p.arg(positional).meta("INPUT").help("the input").opt();
+	auto const text = p.usage_text(0);
+	fwrite(text.data(), 1, text.size(), stdout);
+	return 0;
 }

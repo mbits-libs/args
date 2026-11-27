@@ -191,30 +191,48 @@ args::fmt_list args::parser::printer_arguments() const {
 void args::parser::short_help(FILE* out,
                               [[maybe_unused]] bool for_error,
                               std::optional<size_t> maybe_width) const {
+	auto const text = usage_text(maybe_width.value_or(file_printer{out}.width()));
+	if (!text.empty()) fwrite(text.data(), 1, text.size(), out);
+}
+
+std::string args::parser::usage_text(size_t width) const {
+	std::string out;
+
 	auto shrt{_(lng::usage)};
 	printer_append_usage(shrt);
+	string_formatter{out}.format_paragraph(shrt, 7, width);
+	return out;
+}
 
-	printer{out}.format_paragraph(shrt, 7, maybe_width);
+std::string args::parser::help_text(size_t width) const {
+	auto out = usage_text(width);
+	string_formatter fmt{out};
+
+	if (!description_.empty()) {
+		fmt.putc('\n');
+		fmt.format_paragraph(description_, 0, width);
+	}
+
+	fmt.format_list(printer_arguments(), width);
+	return out;
+}
+
+std::string args::parser::error_text(std::string const& msg,
+                                     size_t width) const {
+	std::string out;
+	string_formatter{out}.format_paragraph(_(lng::error_msg, prog_, msg), 0,
+	                                      width);
+	return out;
 }
 
 void args::parser::help(std::optional<size_t> maybe_width) const {
-	short_help(stdout, false, maybe_width);
-
-	if (!description_.empty()) {
-		fputc('\n', stdout);
-		printer{stdout}.format_paragraph(description_, 0, maybe_width);
-	}
-
-	printer{stdout}.format_list(printer_arguments(), maybe_width);
-
+	args::show_help(*this, maybe_width);
 	args::exit(0);
 }
 
 void args::parser::error(std::string const& msg,
                          std::optional<size_t> maybe_width) const {
-	short_help(stderr, true, maybe_width);
-	printer{stderr}.format_paragraph(_(lng::error_msg, prog_, msg), 0,
-	                                 maybe_width);
+	args::show_error(*this, msg, maybe_width);
 	args::exit(2);
 }
 

@@ -63,6 +63,18 @@ namespace args {
 		FILE* out;
 	};
 
+	// collects the output in a string, e.g. for a dialog box; the width is
+	// always given by the caller
+	struct string_printer {
+		string_printer(std::string& out) : out(&out) {}
+		void print(char const* cur, size_t len) { out->append(cur, len); }
+		void putc(char c) { out->push_back(c); }
+		size_t width() const noexcept { return 0; }
+
+	private:
+		std::string* out;
+	};
+
 	template <typename output>
 	struct printer_base_impl : output {
 		using output::output;
@@ -187,4 +199,5 @@ namespace args {
 	};
 
 	using printer = printer_base<file_printer>;
+	using string_formatter = printer_base<string_printer>;
 }  // namespace args
